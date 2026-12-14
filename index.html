@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Disposables Inventory Management</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root { --primary-color: #2c3e50; --secondary-color: #18bc9c; --danger-color: #e74c3c; --info-color: #3498db; --light-bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--light-bg); padding: 20px; color: #333; }
+        .container { max-width: 1400px; margin: auto; }
+        header { background: var(--primary-color); color: white; padding: 20px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .management-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .panel { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .form-control { width: 100%; padding: 8px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
+        
+        table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 15px; border: 1px solid #eee; border-radius: 8px; overflow: hidden; }
+        th { background: #f8f9fa; color: #555; text-transform: uppercase; font-size: 11px; padding: 12px; border-bottom: 2px solid #eee; text-align: left; }
+        td { padding: 10px; border-bottom: 1px solid #f9f9f9; font-size: 13px; }
+        tr:hover { background-color: #fcfcfc; }
+        
+        .btn { padding: 6px 12px; cursor: pointer; border: none; border-radius: 5px; color: white; font-weight: 600; font-size: 12px; transition: 0.2s; }
+        .btn:hover { opacity: 0.85; }
+        .mapping-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; align-items: center; margin-bottom: 5px; font-size: 12px; }
+        .edit-mode { display: none; }
+        .input-inline { width: 55px; padding: 3px; border: 1px solid #ccc; border-radius: 3px; }
+        .icon-btn { background: none; border: none; cursor: pointer; font-size: 14px; margin: 0 4px; padding: 2px 6px; border-radius: 4px; background-color: #f1f1f1; }
+        .icon-btn:hover { background-color: #ddd; }
+
+        /* Navigation Tabs Styles */
+        .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px; }
+        .tab-btn { background: #e0e0e0; border: none; padding: 10px 20px; font-weight: 600; cursor: pointer; border-radius: 5px 5px 0 0; color: #555; }
+        .tab-btn.active { background: var(--primary-color); color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px; }
+
+        /* Custom Dropdown Checkbox Styles */
+        .custom-dropdown { position: relative; width: 100%; margin-bottom: 10px; }
+        .dropdown-select-box { background: white; border: 1px solid #ddd; border-radius: 5px; padding: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; min-height: 38px; box-sizing: border-box; }
+        .dropdown-list-container { display: none; position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #ccc; border-radius: 5px; max-height: 200px; overflow-y: auto; z-index: 100; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-top: 2px; }
+        .dropdown-list-container.open { display: block; }
+        .dropdown-option-item { padding: 8px 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+        .dropdown-option-item:hover { background: #f1f1f1; }
+
+        /* Invoices Tab Styles */
+        .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 15px 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border-left: 4px solid var(--info-color); }
+        .stat-card .label { font-size: 11px; text-transform: uppercase; color: #777; font-weight: 600; }
+        .stat-card .value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+        .badge-unpaid { background: #fdecea; color: #c0392b; }
+        .badge-partial { background: #fff4e0; color: #d35400; }
+        .badge-paid { background: #e6f7f2; color: #148f77; }
+        .badge-overpaid { background: #eaf2fb; color: #2471a3; }
+        .badge-overdue { background: #c0392b; color: white; }
+        .badge-pending { background: #f1f1f1; color: #555; }
+        .badge-received { background: #e6f7f2; color: #148f77; }
+        .payment-row { display: grid; grid-template-columns: 150px 140px 150px 1fr 40px; gap: 8px; margin-bottom: 6px; align-items: center; }
+        .payment-row .form-control { margin: 0; }
+        .payment-summary { background: #f8f9fa; border-radius: 6px; padding: 10px; font-size: 13px; margin: 10px 0; }
+        .file-link { color: var(--info-color); cursor: pointer; text-decoration: underline; background: none; border: none; padding: 0; font-size: 12px; text-align: left; }
+        .file-current { font-size: 12px; color: #555; margin-top: -4px; margin-bottom: 8px; }
+        .table-scroll { overflow-x: auto; }
+        .filter-row { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 10px; align-items: center; }
+        .filter-row .form-control { margin: 0; }
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 1000; align-items: flex-start; justify-content: center; padding: 40px 20px; overflow-y: auto; }
+        .modal-overlay.open { display: flex; }
+        .modal-box { background: white; border-radius: 10px; max-width: 800px; width: 100%; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 25px; font-size: 13px; }
+        .detail-grid .k { font-size: 11px; text-transform: uppercase; color: #888; font-weight: 600; }
+        .hint { font-size: 11px; color: #888; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h2 style="margin:0;">Lab Inventory & Supplier Management</h2>
+        <div>
+            <span id="sync-status" style="font-size: 12px; margin-right: 15px; opacity: 0.7;"> Connecting...</span>
+        </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <div class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab('comparisonTab', this)">Disposables comparison</button>
+        <button class="tab-btn" onclick="switchTab('suppliersTab', this)">Suppliers Directory</button>
+        <button class="tab-btn" onclick="switchTab('kitsTab', this)">Kits Inventory</button>
+        <button class="tab-btn" onclick="switchTab('ordersTab', this)">Inventory Orders</button>
+        <button class="tab-btn" onclick="switchTab('invoicesTab', this)">Invoices</button>
+    </div>
+
+    <!-- TAB 1: DISPOSABLES COMPARISON -->
+    <div id="comparisonTab" class="tab-content active">
+        <div style="margin-bottom: 15px; text-align: right;">
+            <button class="btn" style="background:var(--info-color)" onclick="document.getElementById('file-input').click()">Import Excel</button>
+            <button class="btn" style="background:var(--secondary-color)" onclick="exportToExcel()">Download</button>
+            <button class="btn" style="background:var(--danger-color)" onclick="resetDatabase()">Reset DB</button>
+            <input type="file" id="file-input" hidden accept=".xlsx, .xls, .csv">
+        </div>
+
+        <div class="management-row">
+            <div class="panel">
+                <h3 id="sup-mgmt-title">Suppliers</h3>
+                <input type="hidden" id="edit-master-sup-old-name">
+                <input type="text" id="new-supplier" class="form-control" placeholder="New supplier name...">
+                <button class="btn" style="background:var(--secondary-color)" id="sup-save-btn" onclick="addSupplier()">Add Supplier</button>
+                <button class="btn" style="background:#95a5a6; display:none;" id="cancel-master-sup-edit" onclick="resetMasterSupplierForm()">Cancel</button>
+                <div id="supplier-list" style="margin-top:15px;"></div>
+            </div>
+            <div class="panel">
+                <h3 id="item-form-title">Line Items</h3>
+                <input type="hidden" id="edit-item-id">
+                <input type="text" id="new-item" class="form-control" placeholder="Item description...">
+                <div id="mapping-fields"></div>
+                <button class="btn" style="background:var(--secondary-color); width:100%; margin-top:10px;" id="item-save-btn" onclick="addItem()">Add Line Item</button>
+                <button class="btn" style="background:#95a5a6; width:100%; margin-top:5px; display:none;" id="cancel-item-edit" onclick="resetItemForm()">Cancel</button>
+            </div>
+        </div>
+        <div class="panel"><table id="matrix-table"></table></div>
+    </div>
+
+    <!-- TAB 2: SUPPLIERS DIRECTORY -->
+    <div id="suppliersTab" class="tab-content">
+        <div class="panel">
+            <h3 id="sup-form-title">Add New Supplier</h3>
+            <input type="hidden" id="edit-sup-id">
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Supplier Name</label>
+                    <input type="text" id="dir-supplier-name" class="form-control" placeholder="Supplier Name">
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Supplier POC Name</label>
+                    <input type="text" id="dir-poc-name" class="form-control" placeholder="POC Name">
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Supplier POC Mobile Number</label>
+                    <input type="text" id="dir-poc-mobile" class="form-control" placeholder="Mobile Number">
+                </div>
+            </div>
+            <button class="btn" style="background:var(--secondary-color)" onclick="saveDirectorySupplier()">Save Supplier</button>
+            <button class="btn" style="background:#95a5a6; display:none;" id="cancel-sup-edit" onclick="resetSupplierDirForm()">Cancel</button>
+        </div>
+        <div class="panel">
+            <h3>Suppliers Directory List</h3>
+            <table id="directory-suppliers-table">
+                <thead>
+                    <tr>
+                        <th>Supplier Name</th>
+                        <th>Supplier POC Name</th>
+                        <th>Supplier POC Mobile Number</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="directory-suppliers-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB 3: KITS INVENTORY -->
+    <div id="kitsTab" class="tab-content">
+        <div style="margin-bottom: 15px; text-align: right;">
+            <button class="btn" style="background:var(--info-color)" onclick="document.getElementById('kit-file-input').click()">Import Excel</button>
+            <input type="file" id="kit-file-input" hidden accept=".xlsx, .xls, .csv">
+        </div>
+        <div class="panel">
+            <h3 id="kit-form-title">Add New Kit</h3>
+            <input type="hidden" id="edit-kit-id">
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Kit Name</label>
+                    <input type="text" id="kit-name" class="form-control" placeholder="Kit Name">
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Current Quantity</label>
+                    <input type="number" id="kit-current-qty" class="form-control" placeholder="Current Quantity">
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Minimum Quantity</label>
+                    <input type="number" id="kit-min-qty" class="form-control" placeholder="Minimum Quantity">
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">UOM</label>
+                    <select id="kit-uom" class="form-control">
+                        <option value="">Select UOM...</option>
+                        <option value="Cartilage">Cartilage</option>
+                        <option value="Bottle %">Bottle %</option>
+                        <option value="WELL">WELL</option>
+                        <option value="STRIP">STRIP</option>
+                        <option value="Slide">Slide</option>
+                        <option value="Bottle 15 ML">Bottle 15 ML</option>
+                        <option value="Bottle 30 ML">Bottle 30 ML</option>
+                        <option value="Bottle 40 ML">Bottle 40 ML</option>
+                        <option value="Bottle 60 ML">Bottle 60 ML</option>
+                        <option value="Bottel 80 ML">Bottel 80 ML</option>
+                        <option value="Bottel 100 ML">Bottel 100 ML</option>
+                        <option value="Bottel 8 ML">Bottel 8 ML</option>
+                        <option value="Box">Box</option>
+                        <option value="Bottel 25 ML">Bottel 25 ML</option>
+                        <option value="Tube">Tube</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Supplier</label>
+                    <select id="kit-supplier-select" class="form-control">
+                        <option value="">Select Supplier & POC...</option>
+                    </select>
+                </div>
+                <div style="display: flex; align-items: center; padding-top: 15px;">
+                    <label style="font-size:12px; font-weight:600; cursor:pointer;">
+                        <input type="checkbox" id="kit-auto-request"> Auto Request
+                    </label>
+                </div>
+            </div>
+            <button class="btn" style="background:var(--secondary-color)" onclick="saveKit()">Save Kit</button>
+            <button class="btn" style="background:#95a5a6; display:none;" id="cancel-kit-edit" onclick="resetKitForm()">Cancel</button>
+        </div>
+        <div class="panel">
+            <h3>Kits Inventory List</h3>
+            <table id="kits-inventory-table">
+                <thead>
+                    <tr>
+                        <th>Kit Name</th>
+                        <th>Current Quantity</th>
+                        <th>Minimum Quantity</th>
+                        <th>UOM</th>
+                        <th>Auto Request</th>
+                        <th>Supplier</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="kits-inventory-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB 4: INVENTORY ORDERS -->
+    <div id="ordersTab" class="tab-content">
+        <div class="panel">
+            <h3 id="order-form-title">Submit New Order</h3>
+            <input type="hidden" id="edit-order-id">
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Kit Names</label>
+                    <div class="custom-dropdown" id="order-kit-dropdown">
+                        <div class="dropdown-select-box" onclick="toggleDropdown('order-kit-dropdown')">
+                            <span id="dropdown-selected-label" style="color: #555;">Select Kits...</span>
+                            <span>▼</span>
+                        </div>
+                        <div class="dropdown-list-container" id="dropdown-options-list">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Disposables Items</label>
+                    <div class="custom-dropdown" id="order-disposable-dropdown">
+                        <div class="dropdown-select-box" onclick="toggleDropdown('order-disposable-dropdown')">
+                            <span id="dropdown-disposable-selected-label" style="color: #555;">Select Disposables...</span>
+                            <span>▼</span>
+                        </div>
+                        <div class="dropdown-list-container" id="dropdown-disposable-options-list">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Order Date</label>
+                    <input type="date" id="order-date" class="form-control">
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Supplier</label>
+                    <select id="order-supplier-select" class="form-control">
+                        <option value="">Select Supplier & POC...</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Order By</label>
+                    <select id="order-by-select" class="form-control">
+                        <option value="">Select Person...</option>
+                        <option value="Ammar">Ammar</option>
+                        <option value="Rami">Rami</option>
+                        <option value="Elham">Elham</option>
+                        <option value="Dima">Dima</option>
+                        <option value="Dania">Dania</option>
+                        <option value="Amar">Amar</option>
+                        <option value="Rashad">Rashad</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Expected Arrival Date</label>
+                    <input type="date" id="order-arrival-date" class="form-control">
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Status</label>
+                    <select id="order-status-select" class="form-control">
+                        <option value="Pending Submission">Pending Submission</option>
+                        <option value="Submitted">Submitted</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Delayed">Delayed</option>
+                        <option value="Cancelled">Cancelled</option>
+                    </select>
+                </div>
+                <div style="grid-column: span 2;">
+                    <label style="font-size:12px; font-weight:600;">Comments</label>
+                    <textarea id="order-comments" class="form-control" placeholder="Enter comments here..." rows="2" style="resize: vertical;"></textarea>
+                </div>
+            </div>
+            <button class="btn" style="background:var(--secondary-color)" onclick="saveOrder()">Submit Order</button>
+            <button class="btn" style="background:#95a5a6; display:none;" id="cancel-order-edit" onclick="resetOrderForm()">Cancel</button>
+        </div>
+        <div class="panel">
+            <h3>Inventory Orders List</h3>
+            <table id="inventory-orders-table">
+                <thead>
+                    <tr>
+                        <th>Kit Name(s)</th>
+                        <th>Disposables Item(s)</th>
+                        <th>Order Date</th>
+                        <th>Supplier</th>
+                        <th>Order By</th>
+                        <th>Expected Arrival Date</th>
+                        <th>Status</th>
+                        <th>Comments</th>
+                        <th>Invoice</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="inventory-orders-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- TAB 5: INVOICES -->
+    <div id="invoicesTab" class="tab-content">
+        <div class="stats-row">
+            <div class="stat-card"><div class="label">Total Invoiced</div><div class="value" id="stat-total-invoiced">0</div></div>
+            <div class="stat-card" style="border-left-color: var(--secondary-color);"><div class="label">Total Paid</div><div class="value" id="stat-total-paid">0</div></div>
+            <div class="stat-card" style="border-left-color: #e67e22;"><div class="label">Outstanding Balance</div><div class="value" id="stat-outstanding">0</div></div>
+            <div class="stat-card" style="border-left-color: var(--danger-color);"><div class="label">Overdue Invoices</div><div class="value" id="stat-overdue">0</div></div>
+            <div class="stat-card" style="border-left-color: var(--primary-color);"><div class="label">Orders Awaiting Invoice</div><div class="value" id="stat-awaiting">0</div></div>
+        </div>
+
+        <div class="panel">
+            <h3 id="invoice-form-title">Add New Invoice</h3>
+            <input type="hidden" id="edit-invoice-id">
+            <div class="form-row">
+                <div style="grid-column: span 2;">
+                    <label style="font-size:12px; font-weight:600;">Order *</label>
+                    <select id="invoice-order-select" class="form-control" onchange="onInvoiceOrderChange()">
+                        <option value="">Select an order that has not been invoiced...</option>
+                    </select>
+                    <div class="hint" id="invoice-order-hint" style="margin-top:-6px;"></div>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Supplier *</label>
+                    <select id="invoice-supplier-select" class="form-control">
+                        <option value="">Select Supplier...</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Invoice Number *</label>
+                    <input type="text" id="invoice-number" class="form-control" placeholder="e.g. INV-2026-0012">
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Invoice Date *</label>
+                    <input type="date" id="invoice-date" class="form-control">
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Due Date <span class="hint">(optional, used for overdue alerts)</span></label>
+                    <input type="date" id="invoice-due-date" class="form-control" oninput="updatePaymentSummary()">
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Invoice Amount *</label>
+                    <input type="number" step="0.001" min="0" id="invoice-amount" class="form-control" placeholder="0.000" oninput="updatePaymentSummary()">
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Receipt Status</label>
+                    <select id="invoice-receipt-status" class="form-control">
+                        <option value="Pending">Pending</option>
+                        <option value="Received">Received</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Payment Status <span class="hint">(calculated from payments)</span></label>
+                    <div id="invoice-payment-status-display" style="padding-top:8px;"></div>
+                </div>
+            </div>
+            <div class="form-row">
+                <div style="grid-column: 1 / -1;">
+                    <label style="font-size:12px; font-weight:600;">Invoice Description</label>
+                    <textarea id="invoice-description" class="form-control" rows="2" style="resize: vertical;" placeholder="Filled from the order's items when you pick an order. You can edit it."></textarea>
+                </div>
+            </div>
+            <div class="form-row">
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Invoice File Attachment</label>
+                    <input type="file" id="invoice-file" class="form-control" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx">
+                    <div class="file-current" id="invoiceFile-current"></div>
+                </div>
+                <div>
+                    <label style="font-size:12px; font-weight:600;">Receipt File Attachment</label>
+                    <input type="file" id="receipt-file" class="form-control" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx">
+                    <div class="file-current" id="receiptFile-current"></div>
+                </div>
+            </div>
+
+            <h4 style="margin-bottom:8px;">Payments</h4>
+            <div class="hint" style="margin-bottom:8px;">Add one line for each payment. Partial payments are supported: the payment status, total paid amount and last payment date are worked out from these lines.</div>
+            <div class="payment-row hint" style="font-weight:600;"><span>Payment Date</span><span>Payment Amount</span><span>Method</span><span>Reference / Cheque No.</span><span></span></div>
+            <div id="payment-rows"></div>
+            <button class="btn" style="background:var(--info-color)" type="button" onclick="addPaymentRow()">+ Add Payment</button>
+            <div class="payment-summary" id="payment-summary"></div>
+
+            <button class="btn" style="background:var(--secondary-color)" id="invoice-save-btn" onclick="saveInvoice()">Save Invoice</button>
+            <button class="btn" style="background:#95a5a6; display:none;" id="cancel-invoice-edit" onclick="resetInvoiceForm()">Cancel</button>
+        </div>
+
+        <div class="panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="margin:0;">Invoices List</h3>
+            </div>
+            <div class="filter-row">
+                <input type="text" id="invoice-search" class="form-control" placeholder="Search invoice no., supplier, description, order..." oninput="renderInvoices()">
+                <select id="invoice-filter-status" class="form-control" onchange="renderInvoices()">
+                    <option value="">All payment statuses</option>
+                    <option value="Unpaid">Unpaid</option>
+                    <option value="Partially Paid">Partially Paid</option>
+                    <option value="Paid">Paid</option>
+                    <option value="Overpaid">Overpaid</option>
+                    <option value="Overdue">Overdue only</option>
+                </select>
+                <select id="invoice-filter-supplier" class="form-control" onchange="renderInvoices()">
+                    <option value="">All suppliers</option>
+                </select>
+                <button class="btn" style="background:var(--secondary-color)" onclick="exportInvoicesToExcel()">Export Excel</button>
+            </div>
+            <div class="table-scroll">
+                <table id="invoices-table">
+                    <thead>
+                        <tr>
+                            <th>Invoice Number</th>
+                            <th>Invoice Date</th>
+                            <th>Order</th>
+                            <th>Supplier</th>
+                            <th>Invoice Description</th>
+                            <th>Invoice Amount</th>
+                            <th>Payment Amount</th>
+                            <th>Balance</th>
+                            <th>Payment Status</th>
+                            <th>Payment Date</th>
+                            <th>Receipt Status</th>
+                            <th>Files</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoices-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Invoice Details Modal -->
+<div class="modal-overlay" id="invoice-modal" onclick="if(event.target === this) closeInvoiceModal()">
+    <div class="modal-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h3 style="margin:0;" id="invoice-modal-title">Invoice</h3>
+            <button class="icon-btn" onclick="closeInvoiceModal()" title="Close">✖</button>
+        </div>
+        <div id="invoice-modal-body"></div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, onValue, set, push, remove, update, get } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyCfXnKMYsJnbBXqgp7Mq7s-ierLgI_ihs8",
+        authDomain: "lab-disposables.firebaseapp.com",
+        databaseURL: "https://lab-disposables-default-rtdb.firebaseio.com",
+        projectId: "lab-disposables",
+        storageBucket: "lab-disposables.firebasestorage.app",
+        messagingSenderId: "845647001477",
+        appId: "1:845647001477:web:b8f40a2e0fe280c5dbf6ec"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const storage = getStorage(app);
+    storage.maxUploadRetryTime = 20000;
+    storage.maxOperationRetryTime = 20000;
+    let masterSuppliers = [], matrixDatabase = [];
+    let directorySuppliers = [], kitsInventory = [], inventoryOrders = [];
+    let invoices = [];
+    
+    const sanitizeKey = (key) => key.replace(/[.#$/[\]]/g, '').trim();
+
+    // Firebase Listeners
+    onValue(ref(db, 'suppliers'), (s) => { masterSuppliers = s.val() || []; render(); document.getElementById('sync-status').innerText = " Firebase Synced"; });
+    onValue(ref(db, 'disposables'), (s) => { const d = s.val() || {}; matrixDatabase = Object.keys(d).map(id => ({ id, ...d[id] })); render(); populateDropdowns(); });
+    onValue(ref(db, 'directorySuppliers'), (s) => { const d = s.val() || {}; directorySuppliers = Object.keys(d).map(id => ({ id, ...d[id] })); renderDirectorySuppliers(); populateDropdowns(); });
+    onValue(ref(db, 'kitsInventory'), (s) => { const d = s.val() || {}; kitsInventory = Object.keys(d).map(id => ({ id, ...d[id] })); renderKitsInventory(); populateDropdowns(); });
+    onValue(ref(db, 'inventoryOrders'), (s) => { const d = s.val() || {}; inventoryOrders = Object.keys(d).map(id => ({ id, ...d[id] })); renderInventoryOrders(); populateInvoiceOrderSelect(); renderInvoices(); });
+    onValue(ref(db, 'invoices'), (s) => { const d = s.val() || {}; invoices = Object.keys(d).map(id => ({ id, ...d[id] })); renderInvoices(); renderInventoryOrders(); populateInvoiceOrderSelect(); });
+
+    // Custom Multi-Select Dropdown Controls
+    window.toggleDropdown = (dropdownId) => {
+        const container = document.getElementById(dropdownId);
+        const list = container.querySelector('.dropdown-list-container');
+        document.querySelectorAll('.dropdown-list-container').forEach(el => {
+            if (el !== list) el.classList.remove('open');
+        });
+        list.classList.toggle('open');
+    };
+
+    window.addEventListener('click', (e) => {
+        if (!e.target.closest('.custom-dropdown')) {
+            document.querySelectorAll('.dropdown-list-container').forEach(el => el.classList.remove('open'));
+        }
+    });
+
+    window.updateDropdownLabel = (className, labelId, defaultText) => {
+        const checkboxes = document.querySelectorAll(`.${className}:checked`);
+        const label = document.getElementById(labelId);
+        if (checkboxes.length === 0) {
+            label.innerText = defaultText;
+            label.style.color = '#555';
+        } else {
+            const names = Array.from(checkboxes).map(cb => cb.value);
+            label.innerText = names.join(', ');
+            label.style.color = '#333';
+        }
+    };
+
+    window.switchTab = (tabId, btn) => {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        btn.classList.add('active');
+    };
+
+    // --- Tab 1: Disposables Comparison Logic ---
+    window.addSupplier = () => {
+        const oldName = document.getElementById('edit-master-sup-old-name').value;
+        const name = document.getElementById('new-supplier').value.trim();
+        if(!name) return alert('Supplier name cannot be empty.');
+        
+        if(oldName) {
+            if(oldName === name) { resetMasterSupplierForm(); return; }
+            if(masterSuppliers.includes(name)) return alert('Supplier already exists.');
+            const idx = masterSuppliers.indexOf(oldName);
+            if(idx !== -1) masterSuppliers[idx] = name;
+            
+            matrixDatabase.forEach(item => {
+                if(item.prices && item.prices[sanitizeKey(oldName)]) {
+                    item.prices[sanitizeKey(name)] = item.prices[sanitizeKey(oldName)];
+                    delete item.prices[sanitizeKey(oldName)];
+                }
+            });
+            set(ref(db, 'suppliers'), masterSuppliers).then(() => {
+                const updates = {};
+                matrixDatabase.forEach(item => { updates[item.id] = item; });
+                set(ref(db, 'disposables'), updates).then(() => resetMasterSupplierForm());
+            });
+        } else {
+            if(masterSuppliers.includes(name)) return alert('Supplier already exists.');
+            masterSuppliers.push(name);
+            set(ref(db, 'suppliers'), masterSuppliers).then(() => {
+                document.getElementById('new-supplier').value = '';
+            });
+        }
+    };
+
+    window.editMasterSupplier = (supName) => {
+        document.getElementById('edit-master-sup-old-name').value = supName;
+        document.getElementById('new-supplier').value = supName;
+        document.getElementById('sup-mgmt-title').innerText = 'Edit Supplier Name';
+        document.getElementById('sup-save-btn').innerText = 'Update Supplier';
+        document.getElementById('cancel-master-sup-edit').style.display = 'inline-block';
+    };
+
+    window.resetMasterSupplierForm = () => {
+        document.getElementById('edit-master-sup-old-name').value = '';
+        document.getElementById('new-supplier').value = '';
+        document.getElementById('sup-mgmt-title').innerText = 'Suppliers';
+        document.getElementById('sup-save-btn').innerText = 'Add Supplier';
+        document.getElementById('cancel-master-sup-edit').style.display = 'none';
+    };
+
+    window.delSup = (supName) => {
+        if(confirm(`Are you sure you want to delete supplier "${supName}"?`)) {
+            masterSuppliers = masterSuppliers.filter(s => s !== supName);
+            matrixDatabase.forEach(item => {
+                if(item.prices) delete item.prices[sanitizeKey(supName)];
+            });
+            set(ref(db, 'suppliers'), masterSuppliers).then(() => {
+                const updates = {};
+                matrixDatabase.forEach(item => { updates[item.id] = item; });
+                set(ref(db, 'disposables'), updates);
+            });
+        }
+    };
+
+    window.addItem = () => {
+        const id = document.getElementById('edit-item-id').value;
+        const itemName = document.getElementById('new-item').value.trim();
+        if(!itemName) return alert('Item description is required.');
+
+        const prices = {};
+        masterSuppliers.forEach(s => {
+            const uom = document.getElementById(`uom-${sanitizeKey(s)}`)?.value || '';
+            const price = document.getElementById(`price-${sanitizeKey(s)}`)?.value || '';
+            if(uom || price) {
+                prices[sanitizeKey(s)] = { uom, price };
+            }
+        });
+
+        if(id) {
+            update(ref(db, 'disposables/' + id), { item: itemName, prices }).then(() => resetItemForm());
+        } else {
+            push(ref(db, 'disposables'), { item: itemName, prices }).then(() => resetItemForm());
+        }
+    };
+
+    window.editItem = (id) => {
+        const rowData = matrixDatabase.find(x => x.id === id);
+        if(!rowData) return;
+        document.getElementById('edit-item-id').value = rowData.id;
+        document.getElementById('new-item').value = rowData.item;
+        
+        masterSuppliers.forEach(s => {
+            const uomInput = document.getElementById(`uom-${sanitizeKey(s)}`);
+            const priceInput = document.getElementById(`price-${sanitizeKey(s)}`);
+            if(uomInput) uomInput.value = rowData.prices?.[sanitizeKey(s)]?.uom || '';
+            if(priceInput) priceInput.value = rowData.prices?.[sanitizeKey(s)]?.price || '';
+        });
+
+        document.getElementById('item-form-title').innerText = 'Edit Line Item';
+        document.getElementById('item-save-btn').innerText = 'Update Line Item';
+        document.getElementById('cancel-item-edit').style.display = 'block';
+    };
+
+    window.resetItemForm = () => {
+        document.getElementById('edit-item-id').value = '';
+        document.getElementById('new-item').value = '';
+        masterSuppliers.forEach(s => {
+            const uomInput = document.getElementById(`uom-${sanitizeKey(s)}`);
+            const priceInput = document.getElementById(`price-${sanitizeKey(s)}`);
+            if(uomInput) uomInput.value = '';
+            if(priceInput) priceInput.value = '';
+        });
+        document.getElementById('item-form-title').innerText = 'Line Items';
+        document.getElementById('item-save-btn').innerText = 'Add Line Item';
+        document.getElementById('cancel-item-edit').style.display = 'none';
+    };
+
+    window.delItem = (id) => {
+        if(confirm('Delete line item?')) remove(ref(db, 'disposables/' + id));
+    };
+
+    function render() {
+        document.getElementById('supplier-list').innerHTML = masterSuppliers.map(s => 
+            `<div style="display:flex; justify-content:space-between; align-items:center; margin:5px 0; background:#f9f9f9; padding:4px 8px; border-radius:4px;">
+                <span>${s}</span>
+                <div>
+                    <button class="icon-btn" onclick="editMasterSupplier('${s}')" title="Edit">✏️</button>
+                    <button class="icon-btn" onclick="delSup('${s}')" title="Delete" style="color:red;">❌</button>
+                </div>
+             </div>`).join('');
+         
+        document.getElementById('mapping-fields').innerHTML = masterSuppliers.map(s => 
+            `<div class="mapping-grid"><span>${s}</span><input id="uom-${sanitizeKey(s)}" class="form-control" style="margin:0;" placeholder="UOM"><input id="price-${sanitizeKey(s)}" class="form-control" style="margin:0;" placeholder="Price"></div>`).join('');
+
+        const table = document.getElementById('matrix-table');
+        table.innerHTML = `<tr><th>Item</th>${masterSuppliers.map(s => `<th>${s}</th>`).join('')}<th>Actions</th></tr>` +
+            matrixDatabase.map(row => `
+                <tr id="row-${row.id}">
+                    <td style="font-weight:600;">${row.item}</td>
+                    ${masterSuppliers.map(s => `
+                        <td>
+                            <span>${row.prices?.[sanitizeKey(s)]?.uom || '-'} / ${row.prices?.[sanitizeKey(s)]?.price || '-'}</span>
+                        </td>`).join('')}
+                    <td>
+                        <button class="icon-btn" onclick="editItem('${row.id}')" title="Edit">✏️</button>
+                        <button class="icon-btn" onclick="delItem('${row.id}')" title="Delete" style="color:red;">❌</button>
+                    </td>
+                </tr>`).join('');
+    }
+
+    // --- Tab 2: Suppliers Directory Logic ---
+    window.saveDirectorySupplier = () => {
+        const id = document.getElementById('edit-sup-id').value;
+        const name = document.getElementById('dir-supplier-name').value;
+        const pocName = document.getElementById('dir-poc-name').value;
+        const mobile = document.getElementById('dir-poc-mobile').value;
+
+        if(!name) return alert('Supplier name is required.');
+        const data = { name, pocName, mobile };
+
+        if(id) {
+            update(ref(db, 'directorySuppliers/' + id), data).then(() => resetSupplierDirForm());
+        } else {
+            push(ref(db, 'directorySuppliers'), data).then(() => resetSupplierDirForm());
+        }
+    };
+
+    function renderDirectorySuppliers() {
+        const tbody = document.getElementById('directory-suppliers-tbody');
+        tbody.innerHTML = directorySuppliers.map(s => `
+            <tr>
+                <td>${s.name || ''}</td>
+                <td>${s.pocName || ''}</td>
+                <td>${s.mobile || ''}</td>
+                <td>
+                    <button class="icon-btn" onclick="editDirectorySupplier('${s.id}')" title="Edit">✏️</button>
+                    <button class="icon-btn" onclick="delDirectorySupplier('${s.id}')" title="Delete" style="color:red;">❌</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    window.editDirectorySupplier = (id) => {
+        const sup = directorySuppliers.find(x => x.id === id);
+        if(!sup) return;
+        document.getElementById('edit-sup-id').value = sup.id;
+        document.getElementById('dir-supplier-name').value = sup.name;
+        document.getElementById('dir-poc-name').value = sup.pocName;
+        document.getElementById('dir-poc-mobile').value = sup.mobile;
+        document.getElementById('sup-form-title').innerText = 'Edit Supplier';
+        document.getElementById('cancel-sup-edit').style.display = 'inline-block';
+    };
+
+    window.resetSupplierDirForm = () => {
+        document.getElementById('edit-sup-id').value = '';
+        document.getElementById('dir-supplier-name').value = '';
+        document.getElementById('dir-poc-name').value = '';
+        document.getElementById('dir-poc-mobile').value = '';
+        document.getElementById('sup-form-title').innerText = 'Add New Supplier';
+        document.getElementById('cancel-sup-edit').style.display = 'none';
+    };
+
+    window.delDirectorySupplier = (id) => {
+        if(confirm('Delete supplier?')) remove(ref(db, 'directorySuppliers/' + id));
+    };
+
+    // --- Tab 3: Kits Inventory Logic ---
+    window.saveKit = () => {
+        const id = document.getElementById('edit-kit-id').value;
+        const kitName = document.getElementById('kit-name').value;
+        const currentQty = Number(document.getElementById('kit-current-qty').value);
+        const minQty = Number(document.getElementById('kit-min-qty').value);
+        const uom = document.getElementById('kit-uom').value;
+        const autoRequest = document.getElementById('kit-auto-request').checked;
+        const supplier = document.getElementById('kit-supplier-select').value;
+
+        if(!kitName) return alert('Kit name is required.');
+        const data = { kitName, currentQty, minQty, uom, autoRequest, supplier };
+
+        if(id) {
+            update(ref(db, 'kitsInventory/' + id), data).then(() => resetKitForm());
+        } else {
+            push(ref(db, 'kitsInventory'), data).then(() => resetKitForm());
+        }
+    };
+
+    function renderKitsInventory() {
+        const tbody = document.getElementById('kits-inventory-tbody');
+        tbody.innerHTML = kitsInventory.map(k => {
+            const current = Number(k.currentQty || 0);
+            const minimum = Number(k.minQty || 0);
+            const isLow = current < minimum;
+            const qtyStyle = isLow ? 'background-color: #e74c3c; color: white; font-weight: bold; padding: 4px 8px; border-radius: 4px; display: inline-block;' : '';
+
+            return `
+                <tr>
+                    <td>${k.kitName || ''}</td>
+                    <td><span style="${qtyStyle}">${k.currentQty || 0}</span></td>
+                    <td>${k.minQty || 0}</td>
+                    <td>${k.uom || ''}</td>
+                    <td>${k.autoRequest ? 'Yes' : 'No'}</td>
+                    <td>${k.supplier || ''}</td>
+                    <td>
+                        <button class="icon-btn" onclick="editKit('${k.id}')" title="Edit">✏️</button>
+                        <button class="icon-btn" onclick="delKit('${k.id}')" title="Delete" style="color:red;">❌</button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    window.editKit = (id) => {
+        const kit = kitsInventory.find(x => x.id === id);
+        if(!kit) return;
+        document.getElementById('edit-kit-id').value = kit.id;
+        document.getElementById('kit-name').value = kit.kitName;
+        document.getElementById('kit-current-qty').value = kit.currentQty;
+        document.getElementById('kit-min-qty').value = kit.minQty;
+        document.getElementById('kit-uom').value = kit.uom;
+        document.getElementById('kit-auto-request').checked = kit.autoRequest;
+        document.getElementById('kit-supplier-select').value = kit.supplier;
+        document.getElementById('kit-form-title').innerText = 'Edit Kit';
+        document.getElementById('cancel-kit-edit').style.display = 'inline-block';
+    };
+
+    window.resetKitForm = () => {
+        document.getElementById('edit-kit-id').value = '';
+        document.getElementById('kit-name').value = '';
+        document.getElementById('kit-current-qty').value = '';
+        document.getElementById('kit-min-qty').value = '';
+        document.getElementById('kit-uom').value = '';
+        document.getElementById('kit-auto-request').checked = false;
+        document.getElementById('kit-supplier-select').value = '';
+        document.getElementById('kit-form-title').innerText = 'Add New Kit';
+        document.getElementById('cancel-kit-edit').style.display = 'none';
+    };
+
+    window.delKit = (id) => {
+        if(confirm('Delete kit?')) remove(ref(db, 'kitsInventory/' + id));
+    };
+
+    document.getElementById('kit-file-input').addEventListener('change', (e) => {
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            const wb = XLSX.read(evt.target.result, { type: 'binary' });
+            const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { range: 0 });
+            let count = 0;
+            data.forEach(row => {
+                const kitName = row['Test name'];
+                if (!kitName) return;
+                
+                const currentQty = row['Current Quantity'] || 0;
+                const minQty = row['Minimum Quantity'] || 0;
+                const uom = row['UOM'] || '';
+                
+                let rawAuto = row['Auto Request'];
+                let autoRequest = (rawAuto === true || String(rawAuto).toLowerCase() === 'true' || String(rawAuto).toLowerCase() === 'yes');
+                
+                const supplier = row['Supplier 1'] || '';
+
+                push(ref(db, 'kitsInventory'), { kitName, currentQty, minQty, uom, autoRequest, supplier });
+                count++;
+            });
+            alert(`Kits Excel Upload Complete! Imported ${count} items.`);
+        };
+        reader.readAsBinaryString(e.target.files[0]);
+    });
+
+    // --- Tab 4: Inventory Orders Logic ---
+    window.saveOrder = () => {
+        const id = document.getElementById('edit-order-id').value;
+        
+        const kitCheckboxes = document.querySelectorAll('.kit-checkbox:checked');
+        const selectedKitNames = Array.from(kitCheckboxes).map(cb => cb.value);
+
+        const disposableCheckboxes = document.querySelectorAll('.disposable-checkbox:checked');
+        const selectedDisposableNames = Array.from(disposableCheckboxes).map(cb => cb.value);
+
+        const orderDate = document.getElementById('order-date').value;
+        const supplier = document.getElementById('order-supplier-select').value;
+        const orderBy = document.getElementById('order-by-select').value;
+        const expectedArrival = document.getElementById('order-arrival-date').value;
+        const status = document.getElementById('order-status-select').value;
+        const comments = document.getElementById('order-comments').value;
+
+        if(selectedKitNames.length === 0 && selectedDisposableNames.length === 0) {
+            return alert('Please select at least one kit or disposable item.');
+        }
+
+        const data = { 
+            kitName: selectedKitNames.join(', '), 
+            disposableName: selectedDisposableNames.join(', '), 
+            orderDate, 
+            supplier, 
+            orderBy, 
+            expectedArrival, 
+            status, 
+            comments 
+        };
+
+        if(id) {
+            update(ref(db, 'inventoryOrders/' + id), data).then(() => resetOrderForm());
+        } else {
+            push(ref(db, 'inventoryOrders'), data).then(() => resetOrderForm());
+        }
+    };
+
+    function renderInventoryOrders() {
+        const tbody = document.getElementById('inventory-orders-tbody');
+        tbody.innerHTML = inventoryOrders.map(o => `
+            <tr>
+                <td>${o.kitName || ''}</td>
+                <td>${o.disposableName || ''}</td>
+                <td>${o.orderDate || ''}</td>
+                <td>${o.supplier || ''}</td>
+                <td>${o.orderBy || ''}</td>
+                <td>${o.expectedArrival || ''}</td>
+                <td>${o.status || 'Pending Submission'}</td>
+                <td>${o.comments || ''}</td>
+                <td>${orderInvoiceCell(o.id)}</td>
+                <td>
+                    <button class="icon-btn" onclick="editOrder('${o.id}')" title="Edit">✏️</button>
+                    <button class="icon-btn" onclick="delOrder('${o.id}')" title="Delete" style="color:red;">❌</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    window.editOrder = (id) => {
+        const order = inventoryOrders.find(x => x.id === id);
+        if(!order) return;
+        document.getElementById('edit-order-id').value = order.id;
+        
+        const orderKits = (order.kitName || '').split(', ').map(k => k.trim());
+        document.querySelectorAll('.kit-checkbox').forEach(cb => {
+            cb.checked = orderKits.includes(cb.value);
+        });
+        window.updateDropdownLabel('kit-checkbox', 'dropdown-selected-label', 'Select Kits...');
+
+        const orderDisposables = (order.disposableName || '').split(', ').map(d => d.trim());
+        document.querySelectorAll('.disposable-checkbox').forEach(cb => {
+            cb.checked = orderDisposables.includes(cb.value);
+        });
+        window.updateDropdownLabel('disposable-checkbox', 'dropdown-disposable-selected-label', 'Select Disposables...');
+
+        document.getElementById('order-date').value = order.orderDate || '';
+        document.getElementById('order-supplier-select').value = order.supplier || '';
+        document.getElementById('order-by-select').value = order.orderBy || '';
+        document.getElementById('order-arrival-date').value = order.expectedArrival || '';
+        document.getElementById('order-status-select').value = order.status || 'Pending Submission';
+        document.getElementById('order-comments').value = order.comments || '';
+        document.getElementById('order-form-title').innerText = 'Edit Order';
+        document.getElementById('cancel-order-edit').style.display = 'inline-block';
+    };
+
+    window.resetOrderForm = () => {
+        document.getElementById('edit-order-id').value = '';
+        
+        document.querySelectorAll('.kit-checkbox').forEach(cb => cb.checked = false);
+        window.updateDropdownLabel('kit-checkbox', 'dropdown-selected-label', 'Select Kits...');
+
+        document.querySelectorAll('.disposable-checkbox').forEach(cb => cb.checked = false);
+        window.updateDropdownLabel('disposable-checkbox', 'dropdown-disposable-selected-label', 'Select Disposables...');
+
+        document.getElementById('order-date').value = '';
+        document.getElementById('order-supplier-select').value = '';
+        document.getElementById('order-by-select').value = '';
+        document.getElementById('order-arrival-date').value = '';
+        document.getElementById('order-status-select').value = 'Pending Submission';
+        document.getElementById('order-comments').value = '';
+        document.getElementById('order-form-title').innerText = 'Submit New Order';
+        document.getElementById('cancel-order-edit').style.display = 'none';
+    };
+
+    window.delOrder = (id) => {
+        const linked = invoices.find(i => i.orderId === id);
+        const msg = linked
+            ? `This order has invoice "${linked.invoiceNumber}" linked to it. If you delete the order, the invoice is kept, but it will no longer show the order's details. Delete the order anyway?`
+            : 'Delete order?';
+        if(confirm(msg)) remove(ref(db, 'inventoryOrders/' + id));
+    };
+
+    function populateDropdowns() {
+        const kitListContainer = document.getElementById('dropdown-options-list');
+        if (kitListContainer) {
+            kitListContainer.innerHTML = kitsInventory.map(k => `
+                <label class="dropdown-option-item">
+                    <input type="checkbox" class="kit-checkbox" value="${k.kitName}" onchange="updateDropdownLabel('kit-checkbox', 'dropdown-selected-label', 'Select Kits...')">
+                    ${k.kitName}
+                </label>
+            `).join('');
+        }
+
+        const disposableListContainer = document.getElementById('dropdown-disposable-options-list');
+        if (disposableListContainer) {
+            disposableListContainer.innerHTML = matrixDatabase.map(item => `
+                <label class="dropdown-option-item">
+                    <input type="checkbox" class="disposable-checkbox" value="${item.item}" onchange="updateDropdownLabel('disposable-checkbox', 'dropdown-disposable-selected-label', 'Select Disposables...')">
+                    ${item.item}
+                </label>
+            `).join('');
+        }
+
+        const supplierOptions = `<option value="">Select Supplier & POC...</option>` + 
+            directorySuppliers.map(s => `<option value="${s.name} (${s.pocName})">${s.name} (${s.pocName})</option>`).join('');
+        
+        const kitSupSelect = document.getElementById('kit-supplier-select');
+        const orderSupSelect = document.getElementById('order-supplier-select');
+        
+        if (kitSupSelect) kitSupSelect.innerHTML = supplierOptions;
+        if (orderSupSelect) orderSupSelect.innerHTML = supplierOptions;
+
+        populateInvoiceSupplierSelect();
+    }
+
+    // =====================================================================
+    // --- Tab 5: Invoices Logic ---
+    // =====================================================================
+    const CURRENCY = 'JOD';
+    const MAX_STORAGE_FILE_BYTES = 15 * 1024 * 1024; // 15 MB per file (Firebase Storage)
+    const MAX_DB_FILE_BYTES = 3 * 1024 * 1024;       // 3 MB per file (database fallback)
+    const removeFileFlags = { invoiceFile: false, receiptFile: false };
+    let savingInvoice = false;
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+    const fmtMoney = (n) => `${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${CURRENCY}`;
+    const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+    function paymentsOf(inv) {
+        if (!inv || !inv.payments) return [];
+        return (Array.isArray(inv.payments) ? inv.payments : Object.values(inv.payments)).filter(Boolean);
+    }
+
+    function invoiceTotals(inv) {
+        const amount = round3(inv.amount);
+        const pays = paymentsOf(inv);
+        const paid = round3(pays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0));
+        const balance = round3(amount - paid);
+        const lastPaymentDate = pays.map(p => p.date).filter(Boolean).sort().pop() || '';
+        let status;
+        if (paid <= 0) status = 'Unpaid';
+        else if (balance > 0) status = 'Partially Paid';
+        else if (balance === 0) status = 'Paid';
+        else status = 'Overpaid';
+        const overdue = !!inv.dueDate && inv.dueDate < todayStr() && balance > 0;
+        return { amount, paid, balance, lastPaymentDate, status, overdue };
+    }
+
+    function statusBadge(t) {
+        const cls = { 'Unpaid': 'badge-unpaid', 'Partially Paid': 'badge-partial', 'Paid': 'badge-paid', 'Overpaid': 'badge-overpaid' }[t.status];
+        return `<span class="badge ${cls}">${t.status}</span>` + (t.overdue ? ` <span class="badge badge-overdue">Overdue</span>` : '');
+    }
+
+    function receiptBadge(status) {
+        const s = status || 'Pending';
+        return `<span class="badge ${s === 'Received' ? 'badge-received' : 'badge-pending'}">${esc(s)}</span>`;
+    }
+
+    function orderLabel(o) {
+        const items = [o.kitName, o.disposableName].filter(Boolean).join(' | ') || '(no items)';
+        return `${o.orderDate || 'No date'} — ${o.supplier || 'No supplier'} — ${items}`;
+    }
+
+    function invoicedOrderIds(excludeInvoiceId) {
+        return new Set(invoices.filter(i => i.id !== excludeInvoiceId && i.orderId).map(i => i.orderId));
+    }
+
+    function ensureOption(sel, value, label) {
+        if (!value) return;
+        if (![...sel.options].some(o => o.value === value)) {
+            const opt = document.createElement('option');
+            opt.value = value;
+            opt.textContent = label || value;
+            sel.appendChild(opt);
+        }
+    }
+
+    // Shown in the Orders tab "Invoice" column
+    window.orderInvoiceCell = (orderId) => {
+        const inv = invoices.find(i => i.orderId === orderId);
+        if (!inv) return '<span style="color:#999;">Not invoiced</span>';
+        return `<button class="file-link" onclick="viewInvoice('${esc(inv.id)}')">${esc(inv.invoiceNumber)}</button><br>${statusBadge(invoiceTotals(inv))}`;
+    };
+
+    function populateInvoiceOrderSelect() {
+        const sel = document.getElementById('invoice-order-select');
+        if (!sel) return;
+        const current = sel.value;
+        const editingId = document.getElementById('edit-invoice-id').value;
+        const used = invoicedOrderIds(editingId);
+        const available = inventoryOrders.filter(o => !used.has(o.id) && (o.status !== 'Cancelled' || o.id === current));
+        sel.innerHTML = `<option value="">Select an order that has not been invoiced...</option>` +
+            available.map(o => `<option value="${esc(o.id)}">${esc(orderLabel(o))} [${esc(o.status || 'Pending Submission')}]</option>`).join('');
+
+        // Keep an edited invoice's original order selectable even if it was deleted
+        if (editingId) {
+            const inv = invoices.find(i => i.id === editingId);
+            if (inv && inv.orderId) ensureOption(sel, inv.orderId, `${inv.orderSummary || 'Order no longer exists'} (current order)`);
+        }
+        if (current && [...sel.options].some(o => o.value === current)) sel.value = current;
+
+        const awaiting = inventoryOrders.filter(o => !invoicedOrderIds().has(o.id) && o.status !== 'Cancelled').length;
+        document.getElementById('invoice-order-hint').innerText = `${awaiting} order(s) waiting for an invoice. Invoiced and cancelled orders are not listed.`;
+    }
+
+    function populateInvoiceSupplierSelect() {
+        const sel = document.getElementById('invoice-supplier-select');
+        if (!sel) return;
+        const current = sel.value;
+        const names = [...new Set(directorySuppliers.map(s => s.name).filter(Boolean))].sort();
+        sel.innerHTML = `<option value="">Select Supplier...</option>` + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+        if (current) { ensureOption(sel, current); sel.value = current; }
+    }
+
+    window.onInvoiceOrderChange = () => {
+        const order = inventoryOrders.find(o => o.id === document.getElementById('invoice-order-select').value);
+        if (!order) return;
+        // Orders store the supplier as "Name (POC)": map it back to the supplier name
+        const match = directorySuppliers.find(s => `${s.name} (${s.pocName})` === order.supplier);
+        const supName = match ? match.name : (order.supplier || '');
+        const supSel = document.getElementById('invoice-supplier-select');
+        if (supName) { ensureOption(supSel, supName); supSel.value = supName; }
+        const desc = document.getElementById('invoice-description');
+        if (!desc.value.trim()) {
+            desc.value = [order.kitName && `Kits: ${order.kitName}`, order.disposableName && `Disposables: ${order.disposableName}`].filter(Boolean).join('\n');
+        }
+    };
+
+    // --- Payments (multiple partial payments per invoice) ---
+    window.addPaymentRow = (p = {}) => {
+        const container = document.getElementById('payment-rows');
+        const row = document.createElement('div');
+        row.className = 'payment-row';
+        const methods = ['Bank Transfer', 'Cheque', 'Cash', 'Credit Card', 'Other'];
+        row.innerHTML = `
+            <input type="date" class="form-control pay-date" value="${esc(p.date || todayStr())}">
+            <input type="number" step="0.001" min="0" class="form-control pay-amount" placeholder="Amount" value="${esc(p.amount ?? '')}">
+            <select class="form-control pay-method">${methods.map(m => `<option ${p.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select>
+            <input type="text" class="form-control pay-ref" placeholder="Reference / cheque no." value="${esc(p.reference || '')}">
+            <button type="button" class="icon-btn" title="Remove payment" style="color:red;">❌</button>`;
+        row.querySelector('button').addEventListener('click', () => { row.remove(); updatePaymentSummary(); });
+        row.querySelectorAll('input, select').forEach(el => el.addEventListener('input', updatePaymentSummary));
+        container.appendChild(row);
+        updatePaymentSummary();
+    };
+
+    function readPaymentRows() {
+        return [...document.querySelectorAll('#payment-rows .payment-row')].map(r => ({
+            date: r.querySelector('.pay-date').value,
+            amount: round3(r.querySelector('.pay-amount').value),
+            method: r.querySelector('.pay-method').value,
+            reference: r.querySelector('.pay-ref').value.trim()
+        })).filter(p => p.amount > 0);
+    }
+
+    window.updatePaymentSummary = () => {
+        const t = invoiceTotals({
+            amount: document.getElementById('invoice-amount').value,
+            payments: readPaymentRows(),
+            dueDate: document.getElementById('invoice-due-date').value
+        });
+        document.getElementById('payment-summary').innerHTML =
+            `Invoice Amount: <b>${fmtMoney(t.amount)}</b> &nbsp;·&nbsp; Total Paid: <b>${fmtMoney(t.paid)}</b> &nbsp;·&nbsp; Balance: <b style="color:${t.balance > 0 ? '#c0392b' : '#148f77'}">${fmtMoney(t.balance)}</b>` +
+            (t.lastPaymentDate ? ` &nbsp;·&nbsp; Last Payment: <b>${esc(t.lastPaymentDate)}</b>` : '');
+        document.getElementById('invoice-payment-status-display').innerHTML = statusBadge(t);
+    };
+
+    // --- File attachments ---
+    function readAsDataURL(file) {
+        return new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+            r.readAsDataURL(file);
+        });
+    }
+
+    async function uploadInvoiceFile(invoiceId, kind, file) {
+        const safeName = file.name.replace(/[^\w.\-]+/g, '_');
+        const stamp = Date.now();
+        const base = { name: file.name, type: file.type || '', size: file.size, uploadedAt: new Date().toISOString() };
+        try {
+            // Preferred: Firebase Storage
+            const path = `invoices/${invoiceId}/${kind}_${stamp}_${safeName}`;
+            const r = storageRef(storage, path);
+            await uploadBytes(r, file, { contentType: file.type || 'application/octet-stream' });
+            const url = await getDownloadURL(r);
+            return { ...base, store: 'storage', path, url };
+        } catch (err) {
+            // Fallback: keep the file in the Realtime Database (works on the free plan)
+            console.warn('Firebase Storage upload failed, storing the file in the database instead:', err);
+            if (file.size > MAX_DB_FILE_BYTES) {
+                throw new Error(`"${file.name}" could not be uploaded to Firebase Storage (${err.code || err.message}), and it is larger than 3 MB, so it cannot be stored in the database instead. Turn on Firebase Storage or use a smaller file.`);
+            }
+            const dbPath = `invoiceFiles/${invoiceId}/${kind}_${stamp}`;
+            await set(ref(db, dbPath), { name: file.name, type: file.type || '', data: await readAsDataURL(file) });
+            return { ...base, store: 'database', path: dbPath };
+        }
+    }
+
+    async function deleteStoredFile(meta) {
+        if (!meta || !meta.path) return;
+        try {
+            if (meta.store === 'storage') await deleteObject(storageRef(storage, meta.path));
+            else if (meta.store === 'database') await remove(ref(db, meta.path));
+        } catch (e) { console.warn('Could not delete file', meta.path, e); }
+    }
+
+    window.openInvoiceFile = async (invoiceId, kind) => {
+        const inv = invoices.find(i => i.id === invoiceId);
+        const meta = inv && inv[kind];
+        if (!meta) return;
+        if (meta.store === 'storage') { window.open(meta.url, '_blank'); return; }
+        // Database-stored file: open the tab first (so pop-up blockers allow it), then load it
+        const w = window.open('', '_blank');
+        if (w) w.document.write('<p style="font-family:sans-serif">Loading file...</p>');
+        try {
+            const snap = await get(ref(db, meta.path));
+            if (!snap.exists()) throw new Error('File not found.');
+            const blob = await (await fetch(snap.val().data)).blob();
+            const url = URL.createObjectURL(blob);
+            if (w) { w.location.href = url; }
+            else {
+                const a = document.createElement('a');
+                a.href = url; a.download = meta.name; a.click();
+            }
+        } catch (e) {
+            if (w) w.close();
+            alert('Could not open the file: ' + e.message);
+        }
+    };
+
+    window.setRemoveFileFlag = (kind, checked) => { removeFileFlags[kind] = checked; };
+
+    function renderCurrentFile(kind, inv) {
+        const el = document.getElementById(`${kind}-current`);
+        const meta = inv && inv[kind];
+        el.innerHTML = meta
+            ? `Current file: <button class="file-link" onclick="openInvoiceFile('${esc(inv.id)}', '${kind}')">📎 ${esc(meta.name)}</button>
+               &nbsp;<label style="cursor:pointer;"><input type="checkbox" onchange="setRemoveFileFlag('${kind}', this.checked)"> Remove</label>
+               <div class="hint">Choose a new file above to replace it.</div>`
+            : '';
+    }
+
+    function filesCell(inv) {
+        const parts = [];
+        if (inv.invoiceFile) parts.push(`<button class="file-link" onclick="openInvoiceFile('${esc(inv.id)}', 'invoiceFile')" title="${esc(inv.invoiceFile.name)}">📄 Invoice</button>`);
+        if (inv.receiptFile) parts.push(`<button class="file-link" onclick="openInvoiceFile('${esc(inv.id)}', 'receiptFile')" title="${esc(inv.receiptFile.name)}">🧾 Receipt</button>`);
+        return parts.length ? parts.join('<br>') : '<span style="color:#999;">—</span>';
+    }
+
+    // --- Save / Edit / Delete ---
+    window.saveInvoice = async () => {
+        if (savingInvoice) return;
+        const id = document.getElementById('edit-invoice-id').value;
+        const orderId = document.getElementById('invoice-order-select').value;
+        const supplier = document.getElementById('invoice-supplier-select').value;
+        const invoiceNumber = document.getElementById('invoice-number').value.trim();
+        const invoiceDate = document.getElementById('invoice-date').value;
+        const dueDate = document.getElementById('invoice-due-date').value;
+        const amount = round3(document.getElementById('invoice-amount').value);
+        const receiptStatus = document.getElementById('invoice-receipt-status').value;
+        const description = document.getElementById('invoice-description').value.trim();
+        const payments = readPaymentRows();
+
+        if (!orderId) return alert('Please select the order this invoice belongs to.');
+        if (!invoiceNumber) return alert('Invoice number is required.');
+        if (!invoiceDate) return alert('Invoice date is required.');
+        if (!supplier) return alert('Supplier is required.');
+        if (!(amount > 0)) return alert('Invoice amount must be greater than zero.');
+        if (dueDate && dueDate < invoiceDate) return alert('Due date cannot be before the invoice date.');
+        if (payments.some(p => !p.date)) return alert('Every payment needs a payment date.');
+        if (invoicedOrderIds(id).has(orderId)) return alert('This order already has an invoice.');
+        const dup = invoices.find(i => i.id !== id && (i.invoiceNumber || '').trim().toLowerCase() === invoiceNumber.toLowerCase() && i.supplier === supplier);
+        if (dup) return alert(`Invoice number "${invoiceNumber}" already exists for ${supplier}.`);
+
+        const fileInputs = { invoiceFile: document.getElementById('invoice-file'), receiptFile: document.getElementById('receipt-file') };
+        for (const input of Object.values(fileInputs)) {
+            const f = input.files[0];
+            if (f && f.size > MAX_STORAGE_FILE_BYTES) return alert(`"${f.name}" is larger than 15 MB. Please use a smaller file.`);
+        }
+
+        const t = invoiceTotals({ amount, payments, dueDate });
+        if (t.status === 'Overpaid' && !confirm(`The payments (${fmtMoney(t.paid)}) are more than the invoice amount (${fmtMoney(amount)}). Save anyway?`)) return;
+
+        const btn = document.getElementById('invoice-save-btn');
+        savingInvoice = true;
+        btn.disabled = true;
+        btn.innerText = 'Saving...';
+        try {
+            const invRef = id ? ref(db, 'invoices/' + id) : push(ref(db, 'invoices'));
+            const invoiceId = invRef.key;
+            const existing = id ? invoices.find(i => i.id === id) : null;
+            const files = {};
+            const toDelete = [];
+            for (const [kind, input] of Object.entries(fileInputs)) {
+                const f = input.files[0];
+                const old = existing?.[kind] || null;
+                if (f) { files[kind] = await uploadInvoiceFile(invoiceId, kind, f); if (old) toDelete.push(old); }
+                else if (removeFileFlags[kind]) { files[kind] = null; if (old) toDelete.push(old); }
+                else files[kind] = old;
+            }
+
+            const order = inventoryOrders.find(o => o.id === orderId);
+            const now = new Date().toISOString();
+            const data = {
+                orderId,
+                orderSummary: order ? orderLabel(order) : (existing?.orderSummary || ''),
+                invoiceNumber, invoiceDate, dueDate, supplier, description, amount,
+                payments,
+                paidAmount: t.paid,
+                balance: t.balance,
+                paymentStatus: t.status,
+                lastPaymentDate: t.lastPaymentDate,
+                receiptStatus,
+                invoiceFile: files.invoiceFile,
+                receiptFile: files.receiptFile,
+                createdAt: existing?.createdAt || now,
+                updatedAt: now
+            };
+            await set(invRef, data);
+            for (const meta of toDelete) await deleteStoredFile(meta);
+            resetInvoiceForm();
+        } catch (err) {
+            console.error(err);
+            alert('Could not save the invoice: ' + err.message);
+        } finally {
+            savingInvoice = false;
+            btn.disabled = false;
+            btn.innerText = document.getElementById('edit-invoice-id').value ? 'Update Invoice' : 'Save Invoice';
+        }
+    };
+
+    window.editInvoice = (id, addPayment = false) => {
+        const inv = invoices.find(i => i.id === id);
+        if (!inv) return;
+        closeInvoiceModal();
+        resetInvoiceForm();
+        document.getElementById('edit-invoice-id').value = id;
+        populateInvoiceOrderSelect();
+        document.getElementById('invoice-order-select').value = inv.orderId || '';
+
+        const supSel = document.getElementById('invoice-supplier-select');
+        ensureOption(supSel, inv.supplier);
+        supSel.value = inv.supplier || '';
+
+        document.getElementById('invoice-number').value = inv.invoiceNumber || '';
+        document.getElementById('invoice-date').value = inv.invoiceDate || '';
+        document.getElementById('invoice-due-date').value = inv.dueDate || '';
+        document.getElementById('invoice-amount').value = inv.amount ?? '';
+        document.getElementById('invoice-receipt-status').value = inv.receiptStatus || 'Pending';
+        document.getElementById('invoice-description').value = inv.description || '';
+        paymentsOf(inv).forEach(p => addPaymentRow(p));
+        if (addPayment) {
+            const t = invoiceTotals(inv);
+            addPaymentRow({ amount: t.balance > 0 ? t.balance : '' });
+        }
+        renderCurrentFile('invoiceFile', inv);
+        renderCurrentFile('receiptFile', inv);
+        updatePaymentSummary();
+
+        document.getElementById('invoice-form-title').innerText = `Edit Invoice ${inv.invoiceNumber || ''}`;
+        document.getElementById('invoice-save-btn').innerText = 'Update Invoice';
+        document.getElementById('cancel-invoice-edit').style.display = 'inline-block';
+        document.getElementById('invoice-form-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    window.resetInvoiceForm = () => {
+        document.getElementById('edit-invoice-id').value = '';
+        ['invoice-number', 'invoice-date', 'invoice-due-date', 'invoice-amount', 'invoice-description', 'invoice-file', 'receipt-file']
+            .forEach(elId => document.getElementById(elId).value = '');
+        document.getElementById('invoice-order-select').value = '';
+        document.getElementById('invoice-supplier-select').value = '';
+        document.getElementById('invoice-receipt-status').value = 'Pending';
+        document.getElementById('payment-rows').innerHTML = '';
+        removeFileFlags.invoiceFile = false;
+        removeFileFlags.receiptFile = false;
+        renderCurrentFile('invoiceFile', null);
+        renderCurrentFile('receiptFile', null);
+        document.getElementById('invoice-form-title').innerText = 'Add New Invoice';
+        document.getElementById('invoice-save-btn').innerText = 'Save Invoice';
+        document.getElementById('cancel-invoice-edit').style.display = 'none';
+        populateInvoiceOrderSelect();
+        updatePaymentSummary();
+    };
+
+    window.delInvoice = async (id) => {
+        const inv = invoices.find(i => i.id === id);
+        if (!inv) return;
+        if (!confirm(`Delete invoice "${inv.invoiceNumber}"?\n\nIts payments and attached files will be deleted too, and the order can be invoiced again. This cannot be undone.`)) return;
+        try {
+            await remove(ref(db, 'invoices/' + id));
+            await deleteStoredFile(inv.invoiceFile);
+            await deleteStoredFile(inv.receiptFile);
+            try { await remove(ref(db, 'invoiceFiles/' + id)); } catch (e) { /* nothing stored there */ }
+            if (document.getElementById('edit-invoice-id').value === id) resetInvoiceForm();
+            closeInvoiceModal();
+        } catch (err) {
+            alert('Could not delete the invoice: ' + err.message);
+        }
+    };
+
+    // --- View details ---
+    window.viewInvoice = (id) => {
+        const inv = invoices.find(i => i.id === id);
+        if (!inv) return;
+        const t = invoiceTotals(inv);
+        const order = inventoryOrders.find(o => o.id === inv.orderId);
+        const pays = paymentsOf(inv).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        const field = (k, v) => `<div><div class="k">${k}</div><div>${v || '<span style="color:#999;">—</span>'}</div></div>`;
+
+        document.getElementById('invoice-modal-title').innerText = `Invoice ${inv.invoiceNumber || ''}`;
+        document.getElementById('invoice-modal-body').innerHTML = `
+            <div class="detail-grid">
+                ${field('Invoice Number', esc(inv.invoiceNumber))}
+                ${field('Supplier', esc(inv.supplier))}
+                ${field('Invoice Date', esc(inv.invoiceDate))}
+                ${field('Due Date', esc(inv.dueDate))}
+                ${field('Invoice Amount', `<b>${fmtMoney(t.amount)}</b>`)}
+                ${field('Payment Status', statusBadge(t))}
+                ${field('Total Paid', fmtMoney(t.paid))}
+                ${field('Balance', `<b style="color:${t.balance > 0 ? '#c0392b' : '#148f77'}">${fmtMoney(t.balance)}</b>`)}
+                ${field('Last Payment Date', esc(t.lastPaymentDate))}
+                ${field('Receipt Status', receiptBadge(inv.receiptStatus))}
+                <div style="grid-column: 1 / -1;">${field('Order', esc(order ? orderLabel(order) + ' [' + (order.status || 'Pending Submission') + ']' : (inv.orderSummary ? inv.orderSummary + ' (order deleted)' : '')))}</div>
+                <div style="grid-column: 1 / -1;">${field('Invoice Description', esc(inv.description).replace(/\n/g, '<br>'))}</div>
+                ${field('Invoice File', inv.invoiceFile ? `<button class="file-link" onclick="openInvoiceFile('${esc(inv.id)}', 'invoiceFile')">📄 ${esc(inv.invoiceFile.name)}</button>` : '')}
+                ${field('Receipt File', inv.receiptFile ? `<button class="file-link" onclick="openInvoiceFile('${esc(inv.id)}', 'receiptFile')">🧾 ${esc(inv.receiptFile.name)}</button>` : '')}
+            </div>
+            <h4 style="margin:20px 0 5px;">Payment History</h4>
+            ${pays.length ? `
+                <table>
+                    <thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th></tr></thead>
+                    <tbody>${pays.map(p => `<tr><td>${esc(p.date)}</td><td>${fmtMoney(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.reference)}</td></tr>`).join('')}</tbody>
+                </table>` : '<div class="hint">No payments recorded yet.</div>'}
+            <div class="hint" style="margin-top:15px;">Created: ${esc((inv.createdAt || '').replace('T', ' ').slice(0, 16))} &nbsp;·&nbsp; Last updated: ${esc((inv.updatedAt || '').replace('T', ' ').slice(0, 16))}</div>
+            <div style="margin-top:20px; display:flex; gap:8px;">
+                <button class="btn" style="background:var(--secondary-color)" onclick="editInvoice('${esc(inv.id)}', true)">💵 Record Payment</button>
+                <button class="btn" style="background:var(--info-color)" onclick="editInvoice('${esc(inv.id)}')">✏️ Edit</button>
+                <button class="btn" style="background:var(--danger-color)" onclick="delInvoice('${esc(inv.id)}')">Delete</button>
+            </div>`;
+        document.getElementById('invoice-modal').classList.add('open');
+    };
+
+    window.closeInvoiceModal = () => document.getElementById('invoice-modal').classList.remove('open');
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvoiceModal(); });
+
+    // --- List, filters & summary ---
+    window.renderInvoices = () => {
+        const tbody = document.getElementById('invoices-tbody');
+        if (!tbody) return;
+
+        // Supplier filter options
+        const supFilter = document.getElementById('invoice-filter-supplier');
+        const curSup = supFilter.value;
+        const sups = [...new Set(invoices.map(i => i.supplier).filter(Boolean))].sort();
+        supFilter.innerHTML = `<option value="">All suppliers</option>` + sups.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+        if (sups.includes(curSup)) supFilter.value = curSup;
+
+        const rows = invoices.map(inv => ({ inv, t: invoiceTotals(inv) }));
+
+        // Summary cards (all invoices)
+        document.getElementById('stat-total-invoiced').innerText = fmtMoney(rows.reduce((s, r) => s + r.t.amount, 0));
+        document.getElementById('stat-total-paid').innerText = fmtMoney(rows.reduce((s, r) => s + r.t.paid, 0));
+        document.getElementById('stat-outstanding').innerText = fmtMoney(rows.reduce((s, r) => s + Math.max(r.t.balance, 0), 0));
+        document.getElementById('stat-overdue').innerText = rows.filter(r => r.t.overdue).length;
+        document.getElementById('stat-awaiting').innerText = inventoryOrders.filter(o => !invoicedOrderIds().has(o.id) && o.status !== 'Cancelled').length;
+
+        // Filters
+        const q = document.getElementById('invoice-search').value.trim().toLowerCase();
+        const fStatus = document.getElementById('invoice-filter-status').value;
+        const fSup = supFilter.value;
+        const filtered = rows.filter(({ inv, t }) => {
+            if (fSup && inv.supplier !== fSup) return false;
+            if (fStatus === 'Overdue' && !t.overdue) return false;
+            if (fStatus && fStatus !== 'Overdue' && t.status !== fStatus) return false;
+            if (q) {
+                const order = inventoryOrders.find(o => o.id === inv.orderId);
+                const hay = [inv.invoiceNumber, inv.supplier, inv.description, inv.orderSummary, order && orderLabel(order)].join(' ').toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        }).sort((a, b) => (b.inv.invoiceDate || '').localeCompare(a.inv.invoiceDate || ''));
+
+        if (!filtered.length) {
+            tbody.innerHTML = `<tr><td colspan="13" style="text-align:center; color:#999; padding:20px;">${invoices.length ? 'No invoices match your filters.' : 'No invoices yet. Add one with the form above.'}</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = filtered.map(({ inv, t }) => {
+            const order = inventoryOrders.find(o => o.id === inv.orderId);
+            const orderText = order ? orderLabel(order) : (inv.orderSummary ? inv.orderSummary + ' (deleted)' : '—');
+            const desc = inv.description || '';
+            return `
+                <tr>
+                    <td style="font-weight:600;"><button class="file-link" style="font-size:13px; font-weight:600;" onclick="viewInvoice('${esc(inv.id)}')">${esc(inv.invoiceNumber)}</button></td>
+                    <td style="white-space:nowrap;">${esc(inv.invoiceDate)}${inv.dueDate ? `<div class="hint">Due ${esc(inv.dueDate)}</div>` : ''}</td>
+                    <td style="max-width:200px;" title="${esc(orderText)}">${esc(orderText.length > 60 ? orderText.slice(0, 60) + '…' : orderText)}</td>
+                    <td>${esc(inv.supplier)}</td>
+                    <td style="max-width:200px;" title="${esc(desc)}">${esc(desc.length > 60 ? desc.slice(0, 60) + '…' : desc)}</td>
+                    <td style="white-space:nowrap;">${fmtMoney(t.amount)}</td>
+                    <td style="white-space:nowrap;">${fmtMoney(t.paid)}</td>
+                    <td style="white-space:nowrap; font-weight:600; color:${t.balance > 0 ? '#c0392b' : '#148f77'};">${fmtMoney(t.balance)}</td>
+                    <td>${statusBadge(t)}</td>
+                    <td style="white-space:nowrap;">${esc(t.lastPaymentDate) || '—'}</td>
+                    <td>${receiptBadge(inv.receiptStatus)}</td>
+                    <td>${filesCell(inv)}</td>
+                    <td style="white-space:nowrap;">
+                        <button class="icon-btn" onclick="viewInvoice('${esc(inv.id)}')" title="View">👁️</button>
+                        <button class="icon-btn" onclick="editInvoice('${esc(inv.id)}', true)" title="Record payment">💵</button>
+                        <button class="icon-btn" onclick="editInvoice('${esc(inv.id)}')" title="Edit">✏️</button>
+                        <button class="icon-btn" onclick="delInvoice('${esc(inv.id)}')" title="Delete" style="color:red;">❌</button>
+                    </td>
+                </tr>`;
+        }).join('');
+    };
+
+    // --- Excel export (invoices + payment history) ---
+    window.exportInvoicesToExcel = () => {
+        if (!invoices.length) return alert('There are no invoices to export.');
+        const sorted = invoices.slice().sort((a, b) => (a.invoiceDate || '').localeCompare(b.invoiceDate || ''));
+        const invoiceRows = sorted.map(inv => {
+            const t = invoiceTotals(inv);
+            const order = inventoryOrders.find(o => o.id === inv.orderId);
+            return {
+                'Invoice Number': inv.invoiceNumber || '',
+                'Invoice Date': inv.invoiceDate || '',
+                'Due Date': inv.dueDate || '',
+                'Order': order ? orderLabel(order) : (inv.orderSummary || ''),
+                'Supplier': inv.supplier || '',
+                'Invoice Description': inv.description || '',
+                [`Invoice Amount (${CURRENCY})`]: t.amount,
+                [`Payment Amount (${CURRENCY})`]: t.paid,
+                [`Balance (${CURRENCY})`]: t.balance,
+                'Payment Status': t.status + (t.overdue ? ' (Overdue)' : ''),
+                'Payment Date': t.lastPaymentDate,
+                'Receipt Status': inv.receiptStatus || 'Pending',
+                'Invoice File': inv.invoiceFile ? (inv.invoiceFile.url || inv.invoiceFile.name) : '',
+                'Receipt File': inv.receiptFile ? (inv.receiptFile.url || inv.receiptFile.name) : ''
+            };
+        });
+        const paymentRows = [];
+        sorted.forEach(inv => paymentsOf(inv).forEach(p => paymentRows.push({
+            'Invoice Number': inv.invoiceNumber || '',
+            'Supplier': inv.supplier || '',
+            'Payment Date': p.date || '',
+            [`Payment Amount (${CURRENCY})`]: round3(p.amount),
+            'Method': p.method || '',
+            'Reference': p.reference || ''
+        })));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(invoiceRows), 'Invoices');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(paymentRows.length ? paymentRows : [{ 'Invoice Number': 'No payments recorded' }]), 'Payments');
+        XLSX.writeFile(wb, `Invoices_${todayStr()}.xlsx`);
+    };
+
+    // Initial state
+    resetInvoiceForm();
+</script>
+</body>
+</html>
